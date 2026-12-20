@@ -14,7 +14,9 @@ export async function configureApp(app: NestExpressApplication): Promise<void> {
   const config = app.get(ConfigService<AppConfig, true>);
   const prefix = config.get('apiPrefix', { infer: true });
 
-  app.set('trust proxy', 1); // behind nginx: req.ip is the client address
+  // Number of proxy hops to trust so req.ip is the real client (rate limiting, audit log).
+  // 1 behind nginx (docker-compose); 2 behind Vercel rewrite + Render (TRUST_PROXY=2).
+  app.set('trust proxy', config.get('trustProxy', { infer: true }));
   app.disable('x-powered-by');
   app.use(helmet({ crossOriginResourcePolicy: { policy: 'same-site' } }));
   app.use(cookieParser());

@@ -7,6 +7,8 @@ export interface AppConfig {
   nodeEnv: string;
   isProduction: boolean;
   port: number;
+  /** Number of reverse proxies in front of the API (nginx = 1; Vercel + Render = 2). */
+  trustProxy: number;
   apiPrefix: string;
   appUrl: string;
   corsOrigins: string[];
@@ -58,6 +60,7 @@ export default (): AppConfig => {
     nodeEnv,
     isProduction: nodeEnv === 'production',
     port: parseInt(e.PORT ?? '4000', 10),
+    trustProxy: parseInt(e.TRUST_PROXY ?? '1', 10),
     apiPrefix: e.API_PREFIX ?? 'api/v1',
     appUrl: e.APP_URL ?? 'http://localhost:5180',
     corsOrigins: (e.CORS_ORIGINS ?? 'http://localhost:5180')
