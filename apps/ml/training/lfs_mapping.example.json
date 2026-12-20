@@ -1,0 +1,57 @@
+{
+  "_instructions": [
+    "Copy this file to training/lfs_mapping.json and replace every TODO.",
+    "Variable names and numeric codes MUST come from LFS_Final.dta itself: run",
+    "  python -m training.explore_lfs datasets/LFS_Final.dta",
+    "and confirm them against the official GBoS 2018 LFS codebook and questionnaire.",
+    "Codes are lists so several survey answers can be grouped into one category.",
+    "The target must follow the ILO definitions used by GBoS: EMPLOYED (worked at least one hour for pay or",
+    "profit in the reference week, or temporarily absent), UNEMPLOYED (not employed, actively sought work and",
+    "available), NOT_IN_LABOUR_FORCE (everyone else of working age). Prefer the survey's own derived",
+    "labour-force-status variable over re-deriving it from individual questions."
+  ],
+  "weight_variable": "TODO_person_weight_variable_or_null",
+  "population": { "min_age": 15, "max_age": null },
+  "features": {
+    "age": { "variable": "TODO_age_variable" },
+    "sex": {
+      "variable": "TODO_sex_variable",
+      "codes": { "MALE": ["TODO"], "FEMALE": ["TODO"] }
+    },
+    "region": {
+      "variable": "TODO_lga_variable",
+      "codes": {
+        "BANJUL": ["TODO"], "KANIFING": ["TODO"], "BRIKAMA": ["TODO"], "MANSAKONKO": ["TODO"],
+        "KEREWAN": ["TODO"], "KUNTAUR": ["TODO"], "JANJANBUREH": ["TODO"], "BASSE": ["TODO"]
+      }
+    },
+    "education": {
+      "variable": "TODO_highest_level_completed_variable",
+      "codes": {
+        "NO_FORMAL": ["TODO"],
+        "PRIMARY": ["TODO"],
+        "SECONDARY": ["TODO"],
+        "POST_SECONDARY_NON_TERTIARY": ["TODO"],
+        "TERTIARY": ["TODO"]
+      },
+      "platform_levels": {
+        "NONE": "NO_FORMAL",
+        "NON_FORMAL": "NO_FORMAL",
+        "MADRASSA": "NO_FORMAL",
+        "PRIMARY": "PRIMARY",
+        "LOWER_SECONDARY": "SECONDARY",
+        "UPPER_SECONDARY": "SECONDARY",
+        "VOCATIONAL": "POST_SECONDARY_NON_TERTIARY",
+        "DIPLOMA": "POST_SECONDARY_NON_TERTIARY",
+        "HIGHER_DIPLOMA": "TERTIARY",
+        "BACHELORS": "TERTIARY",
+        "MASTERS": "TERTIARY",
+        "DOCTORATE": "TERTIARY"
+      }
+    }
+  },
+  "target": {
+    "variable": "TODO_labour_force_status_variable",
+    "codes": { "EMPLOYED": ["TODO"], "UNEMPLOYED": ["TODO"], "NOT_IN_LABOUR_FORCE": ["TODO"] }
+  }
+}
