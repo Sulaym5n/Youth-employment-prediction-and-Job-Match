@@ -1,0 +1,9 @@
+export { AdminApplicationsPage } from '@/features/admin/AdminApplicationsPage';
+export { AdminDashboard } from '@/features/admin/AdminDashboard';
+export { AuditPage } from '@/features/admin/AuditPage';
+export { CategoriesPage } from '@/features/admin/CategoriesPage';
+export { EmployersPage } from '@/features/admin/EmployersPage';
+export { NotificationsMonitorPage } from '@/features/admin/NotificationsMonitorPage';
+export { ReportsPage } from '@/features/admin/ReportsPage';
+export { UsersPage } from '@/features/admin/UsersPage';
+export { VacanciesModerationPage } from '@/features/admin/VacanciesModerationPage';

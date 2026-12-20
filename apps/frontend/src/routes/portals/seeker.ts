@@ -1,0 +1,9 @@
+export { ApplicationDetailPage } from '@/features/job-seeker/ApplicationDetailPage';
+export { ApplicationsPage } from '@/features/job-seeker/ApplicationsPage';
+export { CvsPage } from '@/features/job-seeker/CvsPage';
+export { PredictionPage } from '@/features/job-seeker/PredictionPage';
+export { ProfilePage } from '@/features/job-seeker/ProfilePage';
+export { QualificationsPage } from '@/features/job-seeker/QualificationsPage';
+export { RecommendationsPage } from '@/features/job-seeker/RecommendationsPage';
+export { SavedJobsPage } from '@/features/job-seeker/SavedJobsPage';
+export { SeekerDashboard } from '@/features/job-seeker/SeekerDashboard';
