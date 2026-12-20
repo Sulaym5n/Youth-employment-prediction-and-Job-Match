@@ -1,0 +1,751 @@
+// =============================================================================
+// AI-Powered Employment Platform for The Gambia — relational data model
+// PostgreSQL + Prisma. See docs/database/README.md for the ER diagram.
+// =============================================================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// -----------------------------------------------------------------------------
+// Enums
+// -----------------------------------------------------------------------------
+
+enum Role {
+  JOB_SEEKER
+  EMPLOYER
+  ADMIN
+}
+
+enum AccountStatus {
+  ACTIVE
+  SUSPENDED
+  DEACTIVATED
+}
+
+enum UserTokenType {
+  EMAIL_VERIFICATION
+  PASSWORD_RESET
+}
+
+/// The eight Local Government Areas used by GBoS in national surveys.
+enum Region {
+  BANJUL
+  KANIFING
+  BRIKAMA
+  MANSAKONKO
+  KEREWAN
+  KUNTAUR
+  JANJANBUREH
+  BASSE
+}
+
+enum Gender {
+  MALE
+  FEMALE
+  PREFER_NOT_TO_SAY
+}
+
+/// Ordered from lowest to highest. A university degree is never assumed.
+enum EducationLevel {
+  NONE
+  NON_FORMAL
+  MADRASSA
+  PRIMARY
+  LOWER_SECONDARY
+  UPPER_SECONDARY
+  VOCATIONAL
+  DIPLOMA
+  HIGHER_DIPLOMA
+  BACHELORS
+  MASTERS
+  DOCTORATE
+}
+
+enum SkillType {
+  TECHNICAL
+  NON_TECHNICAL
+  VOCATIONAL
+  LANGUAGE
+}
+
+enum SkillProficiency {
+  BEGINNER
+  INTERMEDIATE
+  ADVANCED
+  EXPERT
+}
+
+enum CredentialType {
+  CERTIFICATION
+  VOCATIONAL_TRAINING
+  APPRENTICESHIP
+  LICENSE
+}
+
+enum EmploymentType {
+  FULL_TIME
+  PART_TIME
+  CONTRACT
+  TEMPORARY
+  INTERNSHIP
+  APPRENTICESHIP
+  VOLUNTEER
+  DAILY_WAGE
+  SELF_EMPLOYED
+}
+
+enum JobType {
+  TECHNICAL
+  NON_TECHNICAL
+  VOCATIONAL
+  SKILLED_TRADE
+  GENERAL
+  ENTRY_LEVEL
+}
+
+enum CompanyStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  SUSPENDED
+}
+
+enum CompanySize {
+  MICRO
+  SMALL
+  MEDIUM
+  LARGE
+}
+
+enum VacancyStatus {
+  DRAFT
+  PUBLISHED
+  CLOSED
+  REMOVED
+}
+
+enum ApplicationMethod {
+  PLATFORM
+  EXTERNAL
+}
+
+enum SalaryPeriod {
+  HOURLY
+  DAILY
+  WEEKLY
+  MONTHLY
+  YEARLY
+}
+
+enum SkillImportance {
+  REQUIRED
+  PREFERRED
+}
+
+enum ApplicationStatus {
+  SUBMITTED
+  UNDER_REVIEW
+  SHORTLISTED
+  INTERVIEW_SCHEDULED
+  ACCEPTED
+  REJECTED
+  WITHDRAWN
+}
+
+enum DocumentType {
+  CV
+  COVER_LETTER
+  COMPANY_LOGO
+  OTHER
+}
+
+enum InterviewMode {
+  IN_PERSON
+  PHONE
+  VIDEO
+}
+
+enum InterviewStatus {
+  SCHEDULED
+  COMPLETED
+  CANCELLED
+}
+
+enum NotificationType {
+  NEW_VACANCY_MATCH
+  APPLICATION_SUBMITTED
+  APPLICATION_RECEIVED
+  APPLICATION_STATUS_CHANGED
+  INTERVIEW_SCHEDULED
+  COMPANY_STATUS_CHANGED
+  VACANCY_MODERATED
+  ACCOUNT
+  SYSTEM
+}
+
+enum NotificationChannel {
+  IN_APP
+  EMAIL
+}
+
+enum DeliveryStatus {
+  PENDING
+  SENT
+  FAILED
+  SKIPPED
+}
+
+enum EmploymentStatusPrediction {
+  EMPLOYED
+  UNEMPLOYED
+  NOT_IN_LABOUR_FORCE
+}
+
+// -----------------------------------------------------------------------------
+// Identity & authentication
+// -----------------------------------------------------------------------------
+
+model User {
+  id              String        @id @default(uuid()) @db.Uuid
+  email           String        @unique
+  passwordHash    String
+  role            Role
+  status          AccountStatus @default(ACTIVE)
+  firstName       String
+  lastName        String
+  phone           String?
+  emailVerifiedAt DateTime?
+  lastLoginAt     DateTime?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  jobSeekerProfile JobSeekerProfile?
+  company          Company?          @relation("CompanyOwner")
+  refreshTokens    RefreshToken[]
+  tokens           UserToken[]
+  files            StoredFile[]
+  notifications    Notification[]
+  auditLogs        AuditLog[]
+  statusChanges    ApplicationStatusHistory[]
+  reviewedCompanies Company[]        @relation("CompanyReviewer")
+  createdVacancies Vacancy[]         @relation("VacancyCreator")
+  interviews       Interview[]
+
+  @@index([role, status])
+  @@index([createdAt])
+}
+
+/// Refresh tokens are stored hashed. Rotation is enforced: each token is
+/// single-use and belongs to a family; reuse of a revoked token revokes the family.
+model RefreshToken {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @db.Uuid
+  familyId   String    @db.Uuid
+  tokenHash  String    @unique
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  replacedBy String?   @db.Uuid
+  userAgent  String?
+  ipAddress  String?
+  createdAt  DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([familyId])
+}
+
+/// Single-use, hashed tokens for e-mail verification and password reset.
+model UserToken {
+  id        String        @id @default(uuid()) @db.Uuid
+  userId    String        @db.Uuid
+  type      UserTokenType
+  tokenHash String        @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime      @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, type])
+}
+
+// -----------------------------------------------------------------------------
+// Private file storage (CVs, cover letters, logos). Files live outside any
+// public web root; downloads go through authorised endpoints only.
+// -----------------------------------------------------------------------------
+
+model StoredFile {
+  id           String       @id @default(uuid()) @db.Uuid
+  ownerId      String       @db.Uuid
+  type         DocumentType
+  originalName String
+  storageKey   String       @unique
+  mimeType     String
+  sizeBytes    Int
+  checksum     String
+  deletedAt    DateTime?
+  createdAt    DateTime     @default(now())
+
+  owner                User                  @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  applicationDocuments ApplicationDocument[]
+  defaultCvFor         JobSeekerProfile?     @relation("DefaultCv")
+  logoFor              Company?              @relation("CompanyLogo")
+
+  @@index([ownerId, type])
+}
+
+// -----------------------------------------------------------------------------
+// Job seekers
+// -----------------------------------------------------------------------------
+
+model JobSeekerProfile {
+  id                       String           @id @default(uuid()) @db.Uuid
+  userId                   String           @unique @db.Uuid
+  headline                 String?
+  summary                  String?
+  dateOfBirth              DateTime?        @db.Date
+  gender                   Gender?
+  region                   Region?
+  town                     String?
+  nationality              String?          @default("Gambian")
+  highestEducationLevel    EducationLevel?
+  yearsOfExperience        Int              @default(0)
+  isCurrentlyWorking       Boolean          @default(false)
+  hasDisability            Boolean?
+  preferredRegions         Region[] @default([])
+  preferredEmploymentTypes EmploymentType[] @default([])
+  willingToRelocate        Boolean          @default(false)
+  expectedSalaryMin        Int?
+  defaultCvId              String?          @unique @db.Uuid
+  // notification preferences
+  notifyNewVacancies       Boolean          @default(true)
+  notifyApplicationUpdates Boolean          @default(true)
+  emailNotifications       Boolean          @default(true)
+  createdAt                DateTime         @default(now())
+  updatedAt                DateTime         @updatedAt
+
+  user                User                        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  defaultCv           StoredFile?                 @relation("DefaultCv", fields: [defaultCvId], references: [id], onDelete: SetNull)
+  educations          Education[]
+  skills              UserSkill[]
+  experiences         WorkExperience[]
+  certifications      Certification[]
+  preferredCategories JobSeekerPreferredCategory[]
+  applications        Application[]
+  savedVacancies      SavedVacancy[]
+  matchResults        MatchResult[]
+  predictions         PredictionHistory[]
+
+  @@index([region])
+  @@index([highestEducationLevel])
+}
+
+model Education {
+  id            String         @id @default(uuid()) @db.Uuid
+  profileId     String         @db.Uuid
+  level         EducationLevel
+  institution   String
+  qualification String?
+  fieldOfStudy  String?
+  startYear     Int?
+  endYear       Int?
+  isCurrent     Boolean        @default(false)
+  grade         String?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  profile JobSeekerProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@index([profileId])
+}
+
+model Skill {
+  id             String    @id @default(uuid()) @db.Uuid
+  name           String
+  normalizedName String    @unique
+  type           SkillType @default(TECHNICAL)
+  createdAt      DateTime  @default(now())
+
+  userSkills    UserSkill[]
+  vacancySkills VacancySkill[]
+
+  @@index([type])
+}
+
+model UserSkill {
+  id                String           @id @default(uuid()) @db.Uuid
+  profileId         String           @db.Uuid
+  skillId           String           @db.Uuid
+  proficiency       SkillProficiency @default(INTERMEDIATE)
+  yearsOfExperience Int?
+  createdAt         DateTime         @default(now())
+
+  profile JobSeekerProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  skill   Skill            @relation(fields: [skillId], references: [id], onDelete: Restrict)
+
+  @@unique([profileId, skillId])
+  @@index([skillId])
+}
+
+model WorkExperience {
+  id             String          @id @default(uuid()) @db.Uuid
+  profileId      String          @db.Uuid
+  jobTitle       String
+  employerName   String?
+  location       String?
+  employmentType EmploymentType?
+  /// Informal / self-employed work counts as experience (e.g. market trading, farming).
+  isInformal     Boolean         @default(false)
+  startDate      DateTime        @db.Date
+  endDate        DateTime?       @db.Date
+  isCurrent      Boolean         @default(false)
+  description    String?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  profile JobSeekerProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@index([profileId])
+}
+
+/// Certifications, vocational training, apprenticeships and trade licences.
+model Certification {
+  id                  String         @id @default(uuid()) @db.Uuid
+  profileId           String         @db.Uuid
+  type                CredentialType @default(CERTIFICATION)
+  name                String
+  issuingOrganization String?
+  issueDate           DateTime?      @db.Date
+  expiryDate          DateTime?      @db.Date
+  credentialId        String?
+  description         String?
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
+
+  profile JobSeekerProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@index([profileId])
+}
+
+model JobSeekerPreferredCategory {
+  profileId  String @db.Uuid
+  categoryId String @db.Uuid
+
+  profile  JobSeekerProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  category JobCategory      @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@id([profileId, categoryId])
+  @@index([categoryId])
+}
+
+// -----------------------------------------------------------------------------
+// Employers & companies
+// -----------------------------------------------------------------------------
+
+model Company {
+  id                 String        @id @default(uuid()) @db.Uuid
+  ownerId            String        @unique @db.Uuid
+  name               String
+  registrationNumber String?
+  industry           String?
+  size               CompanySize?
+  description        String?
+  website            String?
+  email              String?
+  phone              String?
+  region             Region?
+  address            String?
+  logoFileId         String?       @unique @db.Uuid
+  status             CompanyStatus @default(PENDING)
+  statusReason       String?
+  reviewedAt         DateTime?
+  reviewedById       String?       @db.Uuid
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+
+  owner      User        @relation("CompanyOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  reviewedBy User?       @relation("CompanyReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  logo       StoredFile? @relation("CompanyLogo", fields: [logoFileId], references: [id], onDelete: SetNull)
+  vacancies  Vacancy[]
+
+  @@index([status])
+  @@index([name])
+}
+
+// -----------------------------------------------------------------------------
+// Vacancies
+// -----------------------------------------------------------------------------
+
+model JobCategory {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String   @unique
+  slug        String   @unique
+  description String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  vacancies    Vacancy[]
+  preferredBy  JobSeekerPreferredCategory[]
+}
+
+model Vacancy {
+  id                            String            @id @default(uuid()) @db.Uuid
+  companyId                     String            @db.Uuid
+  createdById                   String            @db.Uuid
+  categoryId                    String?           @db.Uuid
+  title                         String
+  description                   String
+  responsibilities              String?
+  region                        Region?
+  location                      String?
+  isRemote                      Boolean           @default(false)
+  employmentType                EmploymentType
+  jobType                       JobType           @default(GENERAL)
+  mandatoryRequirements         String[] @default([])
+  /// null = no formal education requirement
+  educationRequirement          EducationLevel?
+  educationRequirementMandatory Boolean           @default(false)
+  minExperienceYears            Int               @default(0)
+  salaryMin                     Int?
+  salaryMax                     Int?
+  salaryCurrency                String            @default("GMD")
+  salaryPeriod                  SalaryPeriod      @default(MONTHLY)
+  positions                     Int               @default(1)
+  applicationDeadline           DateTime?
+  applicationMethod             ApplicationMethod @default(PLATFORM)
+  externalApplicationUrl        String?
+  status                        VacancyStatus     @default(DRAFT)
+  moderationNote                String?
+  publishedAt                   DateTime?
+  closedAt                      DateTime?
+  viewCount                     Int               @default(0)
+  createdAt                     DateTime          @default(now())
+  updatedAt                     DateTime          @updatedAt
+
+  company      Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  createdBy    User           @relation("VacancyCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  category     JobCategory?   @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  skills       VacancySkill[]
+  applications Application[]
+  savedBy      SavedVacancy[]
+  matchResults MatchResult[]
+
+  @@index([status, publishedAt])
+  @@index([companyId, status])
+  @@index([categoryId])
+  @@index([region])
+  @@index([applicationDeadline])
+}
+
+model VacancySkill {
+  vacancyId  String          @db.Uuid
+  skillId    String          @db.Uuid
+  importance SkillImportance @default(REQUIRED)
+
+  vacancy Vacancy @relation(fields: [vacancyId], references: [id], onDelete: Cascade)
+  skill   Skill   @relation(fields: [skillId], references: [id], onDelete: Restrict)
+
+  @@id([vacancyId, skillId])
+  @@index([skillId])
+}
+
+model SavedVacancy {
+  profileId String   @db.Uuid
+  vacancyId String   @db.Uuid
+  createdAt DateTime @default(now())
+
+  profile JobSeekerProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  vacancy Vacancy          @relation(fields: [vacancyId], references: [id], onDelete: Cascade)
+
+  @@id([profileId, vacancyId])
+}
+
+// -----------------------------------------------------------------------------
+// Applications
+// -----------------------------------------------------------------------------
+
+model Application {
+  id               String            @id @default(uuid()) @db.Uuid
+  vacancyId        String            @db.Uuid
+  profileId        String            @db.Uuid
+  status           ApplicationStatus @default(SUBMITTED)
+  coverLetterText  String?
+  /// Snapshot of the similarity score at submission time (informational only).
+  matchScore       Float?
+  employerNotes    String?
+  submittedAt      DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  vacancy       Vacancy                    @relation(fields: [vacancyId], references: [id], onDelete: Cascade)
+  profile       JobSeekerProfile           @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  documents     ApplicationDocument[]
+  statusHistory ApplicationStatusHistory[]
+  interviews    Interview[]
+
+  /// A job seeker can apply to a vacancy only once.
+  @@unique([vacancyId, profileId])
+  @@index([profileId, status])
+  @@index([vacancyId, status])
+}
+
+model ApplicationDocument {
+  id            String       @id @default(uuid()) @db.Uuid
+  applicationId String       @db.Uuid
+  fileId        String       @db.Uuid
+  type          DocumentType
+  createdAt     DateTime     @default(now())
+
+  application Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  file        StoredFile  @relation(fields: [fileId], references: [id], onDelete: Restrict)
+
+  @@unique([applicationId, fileId])
+  @@index([fileId])
+}
+
+model ApplicationStatusHistory {
+  id            String             @id @default(uuid()) @db.Uuid
+  applicationId String             @db.Uuid
+  fromStatus    ApplicationStatus?
+  toStatus      ApplicationStatus
+  changedById   String?            @db.Uuid
+  note          String?
+  createdAt     DateTime           @default(now())
+
+  application Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  changedBy   User?       @relation(fields: [changedById], references: [id], onDelete: SetNull)
+
+  @@index([applicationId, createdAt])
+}
+
+model Interview {
+  id              String          @id @default(uuid()) @db.Uuid
+  applicationId   String          @db.Uuid
+  scheduledAt     DateTime
+  durationMinutes Int             @default(30)
+  mode            InterviewMode   @default(IN_PERSON)
+  location        String?
+  meetingLink     String?
+  notes           String?
+  status          InterviewStatus @default(SCHEDULED)
+  createdById     String          @db.Uuid
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  application Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  createdBy   User        @relation(fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([applicationId])
+  @@index([scheduledAt])
+}
+
+// -----------------------------------------------------------------------------
+// Notifications
+// -----------------------------------------------------------------------------
+
+model Notification {
+  id        String           @id @default(uuid()) @db.Uuid
+  userId    String           @db.Uuid
+  type      NotificationType
+  title     String
+  body      String
+  link      String?
+  data      Json?
+  /// Idempotency key, e.g. "vacancy:<id>". Unique per user to stop duplicates.
+  dedupeKey String?
+  readAt    DateTime?
+  createdAt DateTime         @default(now())
+
+  user       User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  deliveries NotificationDelivery[]
+
+  @@unique([userId, dedupeKey])
+  @@index([userId, readAt])
+  @@index([createdAt])
+}
+
+model NotificationDelivery {
+  id             String              @id @default(uuid()) @db.Uuid
+  notificationId String              @db.Uuid
+  channel        NotificationChannel
+  status         DeliveryStatus      @default(PENDING)
+  attempts       Int                 @default(0)
+  lastError      String?
+  sentAt         DateTime?
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+
+  notification Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+
+  @@unique([notificationId, channel])
+  @@index([status, channel])
+}
+
+// -----------------------------------------------------------------------------
+// Machine-learning outputs
+// -----------------------------------------------------------------------------
+
+/// Profile-to-vacancy similarity. NOT a probability of being hired and never
+/// used to reject applicants automatically.
+model MatchResult {
+  id            String   @id @default(uuid()) @db.Uuid
+  profileId     String   @db.Uuid
+  vacancyId     String   @db.Uuid
+  score         Float
+  matchedSkills String[] @default([])
+  missingSkills String[] @default([])
+  explanation   String
+  breakdown     Json
+  engineVersion String
+  calculatedAt  DateTime
+
+  profile JobSeekerProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  vacancy Vacancy          @relation(fields: [vacancyId], references: [id], onDelete: Cascade)
+
+  @@unique([profileId, vacancyId])
+  @@index([vacancyId, score])
+  @@index([profileId, score])
+}
+
+model PredictionHistory {
+  id              String                     @id @default(uuid()) @db.Uuid
+  profileId       String                     @db.Uuid
+  predictedStatus EmploymentStatusPrediction
+  probabilities   Json
+  inputFeatures   Json
+  modelName       String
+  modelVersion    String
+  createdAt       DateTime                   @default(now())
+
+  profile JobSeekerProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@index([profileId, createdAt])
+}
+
+// -----------------------------------------------------------------------------
+// Audit
+// -----------------------------------------------------------------------------
+
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  actorId    String?  @db.Uuid
+  action     String
+  entityType String
+  entityId   String?
+  metadata   Json?
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([entityType, entityId])
+  @@index([actorId])
+  @@index([createdAt])
+}
