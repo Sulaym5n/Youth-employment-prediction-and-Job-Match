@@ -1,0 +1,106 @@
+name: employment-platform
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-employment}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-employment_platform}
+    ports:
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-5434}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "127.0.0.1:${REDIS_HOST_PORT:-6381}:6379"
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Development mail catcher: every e-mail the platform sends lands here.
+  mailpit:
+    image: maildev/maildev:latest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${MAIL_UI_HOST_PORT:-1081}:1080"
+      - "127.0.0.1:${MAIL_SMTP_HOST_PORT:-1026}:1025"
+
+  ml:
+    build:
+      context: ./apps/ml
+      dockerfile: ../../infrastructure/docker/ml.Dockerfile
+    restart: unless-stopped
+    environment:
+      ML_API_KEY: ${ML_SERVICE_API_KEY:?set ML_SERVICE_API_KEY in .env}
+      ML_ARTIFACT_DIR: /app/app/models/artifacts
+    volumes:
+      - ./apps/ml/app/models/artifacts:/app/app/models/artifacts:ro
+    ports:
+      - "127.0.0.1:${ML_HOST_PORT:-8001}:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/backend.Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      ml: { condition: service_started }
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      API_PREFIX: api/v1
+      APP_URL: ${APP_URL:-http://localhost:8088}
+      CORS_ORIGINS: ${APP_URL:-http://localhost:8088}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-employment}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-employment_platform}?schema=public
+      REDIS_URL: redis://redis:6379
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?set JWT_ACCESS_SECRET in .env}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?set JWT_REFRESH_SECRET in .env}
+      ML_SERVICE_URL: http://ml:8000
+      ML_SERVICE_API_KEY: ${ML_SERVICE_API_KEY}
+      STORAGE_DIR: /app/storage
+      SMTP_HOST: mailpit
+      SMTP_PORT: 1025
+      MAIL_FROM: "Gambia Jobs <no-reply@gambiajobs.local>"
+      BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-}
+      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-}
+    volumes:
+      - uploads:/app/storage
+    ports:
+      - "127.0.0.1:${BACKEND_HOST_PORT:-4000}:4000"
+
+  web:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/frontend.Dockerfile
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "${NGINX_HOST_PORT:-8088}:80"
+
+volumes:
+  pgdata:
+  redisdata:
+  uploads:

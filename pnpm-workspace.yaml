@@ -1,0 +1,12 @@
+packages:
+  - "apps/frontend"
+  - "apps/backend"
+onlyBuiltDependencies:
+  - "@prisma/client"
+  - "@prisma/engines"
+  - "prisma"
+  - "@nestjs/core"
+  - "esbuild"
+  - "msgpackr-extract"
+  - "argon2"
+  - "@tailwindcss/oxide"

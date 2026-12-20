@@ -1,0 +1,30 @@
+{
+  "name": "employment-platform",
+  "private": true,
+  "version": "0.1.0",
+  "description": "AI-powered employment platform for The Gambia",
+  "scripts": {
+    "dev:backend": "npm run start:dev -w backend",
+    "dev:frontend": "npm run dev -w frontend",
+    "dev:ml": "cd apps/ml && .venv/bin/uvicorn app.main:app --port 8001 --reload",
+    "build": "npm run build -w backend && npm run build -w frontend",
+    "typecheck": "npm run typecheck -w backend && npm run typecheck -w frontend",
+    "test": "npm test -w backend && cd apps/ml && .venv/bin/python -m pytest",
+    "test:e2e": "npm run test:e2e -w backend",
+    "db:generate": "npm run prisma:generate -w backend",
+    "db:migrate": "npm run prisma:migrate -w backend",
+    "db:deploy": "npm run prisma:deploy -w backend",
+    "db:seed": "npm run prisma:seed -w backend",
+    "db:seed:demo": "npm run prisma:seed:demo -w backend",
+    "admin:create": "npm run admin:create -w backend --",
+    "infra:up": "docker compose up -d postgres redis mailpit",
+    "infra:down": "docker compose down"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "workspaces": [
+    "apps/frontend",
+    "apps/backend"
+  ]
+}

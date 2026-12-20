@@ -1,0 +1,23 @@
+node_modules/
+dist/
+dist-scripts/
+build/
+coverage/
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+.vite/
+# backend uploads (private documents) - never commit
+apps/backend/storage/
+# python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+# ML artifacts & restricted survey data
+apps/ml/datasets/*
+!apps/ml/datasets/README.md
+apps/ml/app/models/artifacts/*
+!apps/ml/app/models/artifacts/.gitkeep
